@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  /* Warm paper ground + ink, indigo accent. Data colors come from the
+     validated viz palette (see components). */
+  --color-paper: #f7f5f0;
+  --color-card: #fdfcfa;
+  --color-ink: #191817;
+  --color-ink-secondary: #52514e;
+  --color-ink-muted: #898781;
+  --color-hairline: #e5e2da;
+  --color-accent: #4a3aa7;
+  --color-accent-soft: #eceafb;
+  --color-data: #2a78d6;
+  --color-data-track: #e1e0d9;
+  --color-good: #0ca30c;
+  --color-good-text: #006300;
+  --color-warning: #fab219;
+  --color-serious: #ec835a;
+  --color-critical: #d03b3b;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+    "Times New Roman", serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-accent-soft);
+}

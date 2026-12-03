@@ -53,7 +53,7 @@ function sinceDate(range: TimeRange): string {
 }
 
 // OpenAlex ships abstracts as an inverted index (word -> positions).
-function reconstructAbstract(
+export function reconstructAbstract(
   idx: Record<string, number[]> | null | undefined
 ): string | null {
   if (!idx) return null;

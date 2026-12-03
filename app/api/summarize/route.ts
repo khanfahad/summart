@@ -1,12 +1,36 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
-import { PAPER_SUMMARY_JSON_SCHEMA } from "@/lib/summary-schema";
+import { PAPER_SUMMARY_JSON_SCHEMA, normalizeSummary } from "@/lib/summary-schema";
 import { SUMMARIZER_SYSTEM_PROMPT, buildUserInstruction } from "@/lib/prompt";
 
 export const runtime = "nodejs";
 export const maxDuration = 300; // deep reads of long PDFs can take minutes
 
 const MAX_PDF_BYTES = 32 * 1024 * 1024;
+
+// constrained=true enforces the schema via structured outputs; false puts the
+// schema in the system prompt instead (used only as a fallback).
+function requestSummary(
+  client: Anthropic,
+  userContent: Anthropic.ContentBlockParam[],
+  constrained: boolean
+): Promise<Anthropic.Message> {
+  const schema = PAPER_SUMMARY_JSON_SCHEMA as unknown as Record<string, unknown>;
+  return client.messages
+    .stream({
+      model: "claude-opus-4-8",
+      max_tokens: 32000,
+      thinking: { type: "adaptive" },
+      system: constrained
+        ? SUMMARIZER_SYSTEM_PROMPT
+        : `${SUMMARIZER_SYSTEM_PROMPT}\n\nRespond with only one JSON object (no prose, no code fences) that conforms to this JSON Schema:\n${JSON.stringify(schema)}`,
+      ...(constrained
+        ? { output_config: { format: { type: "json_schema" as const, schema } } }
+        : {}),
+      messages: [{ role: "user", content: userContent }],
+    })
+    .finalMessage();
+}
 
 type KnownMeta = {
   title?: string;
@@ -94,21 +118,23 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const stream = client.messages.stream({
-      model: "claude-opus-4-8",
-      max_tokens: 32000,
-      thinking: { type: "adaptive" },
-      system: SUMMARIZER_SYSTEM_PROMPT,
-      output_config: {
-        format: {
-          type: "json_schema",
-          schema: PAPER_SUMMARY_JSON_SCHEMA as unknown as Record<string, unknown>,
-        },
-      },
-      messages: [{ role: "user", content: userContent }],
-    });
-
-    const message = await stream.finalMessage();
+    let message: Anthropic.Message;
+    try {
+      message = await requestSummary(client, userContent, true);
+    } catch (err) {
+      // Safety net: if the API can't compile the schema into a decoding
+      // grammar, retry once unconstrained. normalizeSummary() below repairs
+      // any shape drift, so the UI still gets a valid PaperSummary.
+      if (
+        err instanceof Anthropic.BadRequestError &&
+        /grammar|schema is too complex/i.test(err.message)
+      ) {
+        console.warn("Summary schema rejected; retrying unconstrained:", err.message);
+        message = await requestSummary(client, userContent, false);
+      } else {
+        throw err;
+      }
+    }
 
     if (message.stop_reason === "refusal") {
       return NextResponse.json(
@@ -123,15 +149,29 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const text = message.content.find((b) => b.type === "text");
-    if (!text || text.type !== "text") {
+    const text = message.content
+      .map((b) => (b.type === "text" ? b.text : ""))
+      .join("");
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start === -1 || end <= start) {
       return NextResponse.json(
         { error: "No summary was produced." },
         { status: 502 }
       );
     }
 
-    return NextResponse.json({ summary: JSON.parse(text.text) });
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1));
+    } catch {
+      return NextResponse.json(
+        { error: "The summary came back malformed — please try again." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ summary: normalizeSummary(parsed) });
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) {
       return NextResponse.json(

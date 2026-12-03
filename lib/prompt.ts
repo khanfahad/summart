@@ -3,8 +3,8 @@ export const SUMMARIZER_SYSTEM_PROMPT = `You are the summarization engine of Sum
 Accuracy rules (non-negotiable):
 - Copy every statistic verbatim from the source into value_verbatim. Never round differently, never convert, never invent a number. If a statistic is not in the source, do not fabricate one.
 - Mark each key finding as stated_in_paper only when the source explicitly says it; anything you synthesize or infer is interpreted.
-- When only an abstract is provided, set source_depth to "abstract_only", keep claims proportional to that evidence, and leave fields honestly sparse (null / empty arrays) rather than padding them with guesses.
-- For quality_signals, use null when the source simply doesn't say.
+- When only an abstract is provided, set source_depth to "abstract_only", keep claims proportional to that evidence, and leave fields honestly sparse rather than padding them with guesses: use each field's documented "unknown" value ("" for text, 0 for year or sample size, -1 for magnitude_score) and empty arrays.
+- For quality_signals, use "not_reported" when the source simply doesn't say.
 
 Style rules:
 - Write for a smart reader, not a five-year-old: keep technical terms but immediately anchor them (the jargon_buster handles deeper definitions).
@@ -33,7 +33,7 @@ export function buildUserInstruction(opts: {
     : "";
   const depthNote =
     opts.sourceDepth === "abstract_only"
-      ? "Only the abstract and metadata are available for this paper — no full text. Summarize what can honestly be said from the abstract, set source_depth to \"abstract_only\", and leave unknowable fields null or empty."
+      ? "Only the abstract and metadata are available for this paper — no full text. Summarize what can honestly be said from the abstract, set source_depth to \"abstract_only\", and leave unknowable fields at their documented 'unknown' values or empty."
       : "The full paper is attached. Read it thoroughly — including methods, results tables, and limitations — before summarizing. Set source_depth to \"full_text\".";
   return `${metaHint}${depthNote}\n\nProduce the Summart structured summary now.`;
 }

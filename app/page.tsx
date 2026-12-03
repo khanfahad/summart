@@ -11,7 +11,7 @@ type Phase =
   | { name: "searching" }
   | { name: "picking"; results: ResolvedPaper[] }
   | { name: "summarizing"; label: string }
-  | { name: "done"; summary: PaperSummary; isExample: boolean }
+  | { name: "done"; summary: PaperSummary; isExample: boolean; notice?: string }
   | { name: "error"; message: string };
 
 const LOADING_LINES = [
@@ -106,7 +106,12 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Summarization failed.");
-      setPhase({ name: "done", summary: data.summary, isExample: false });
+      setPhase({
+        name: "done",
+        summary: data.summary,
+        notice: data.notice,
+        isExample: false,
+      });
     } catch (err) {
       setPhase({
         name: "error",
@@ -124,7 +129,12 @@ export default function Home() {
       const res = await fetch("/api/summarize", { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Summarization failed.");
-      setPhase({ name: "done", summary: data.summary, isExample: false });
+      setPhase({
+        name: "done",
+        summary: data.summary,
+        notice: data.notice,
+        isExample: false,
+      });
     } catch (err) {
       setPhase({
         name: "error",
@@ -284,6 +294,11 @@ export default function Home() {
             <p className="mx-auto mb-6 max-w-3xl rounded-lg bg-accent-soft px-4 py-2.5 text-center text-sm font-medium text-accent">
               This is a bundled example brief — search any paper above to
               generate your own.
+            </p>
+          )}
+          {phase.notice && (
+            <p className="mx-auto mb-6 max-w-3xl rounded-lg bg-[#fdf3dc] px-4 py-2.5 text-center text-sm font-medium text-[#7a5200]">
+              {phase.notice}
             </p>
           )}
           <SummaryView summary={phase.summary} />
